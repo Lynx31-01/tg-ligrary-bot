@@ -1,7 +1,7 @@
 WEBSITE = "https://grodnolib.by/"
 CATALOG_URL = "https://grodno.rsek.nlb.by/"
 DATABASES_URL = "https://grodnolib.by/базы-данных/"
-ONLINE_LITERATURE_URL = "https://grodnolib.by/анлайн-працяг-літаратуры/"
+ONLINE_LITERATURE_URL = "https://grodnolib.by/prodlenie/"
 VIRTUAL_READING_URL = "https://www.nlb.by/"
 LOCAL_HISTORY_URL = "https://krai.grodnolib.by/"
 NEWS_URL = "https://grodnolib.by/навіны/"
