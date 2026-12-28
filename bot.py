@@ -17,7 +17,7 @@ from books import format_book, random_book
 from content import ASK_LIBRARIAN_URL, CATALOG_URL, DATABASES_URL, EVENTS_URL, LOCAL_HISTORY_URL, MAP_URL, NEWS_URL, ONLINE_LITERATURE_URL, RESOURCE_URLS, RULES_URL, VIRTUAL_READING_URL, WEBSITE
 from feature_texts import FEATURE_TEXTS
 from library import ADDRESS, DAYS, DEPARTMENTS, LIBRARY_TZ, PHONE, department_hours_text, is_open_now
-from quotes import QUOTES
+from quotes import COMPLIMENTS, LIFE_QUOTES, QUOTES
 from site_updates import get_updates
 from storage import Storage
 from texts import TEXTS
@@ -340,7 +340,9 @@ async def pick_language(callback: CallbackQuery):
 async def send_daily_quotes():
     for chat_id,lang in storage.subscribers():
         try:
-            await bot.send_message(chat_id,f"{text(lang,'daily_quote')}\n\n{random_quote(lang)}")
+            compliment = random.choice(COMPLIMENTS.get(lang) or COMPLIMENTS["ru"])
+            life_quote = random.choice(LIFE_QUOTES.get(lang) or LIFE_QUOTES["ru"])
+            await bot.send_message(chat_id,f"{text(lang,'daily_quote')}\n\n💛 {compliment}\n\n📖 {life_quote}")
         except TelegramForbiddenError:
             LOG.info("Removing blocked subscriber %s",chat_id)
             storage.set_subscribed(chat_id,False)
