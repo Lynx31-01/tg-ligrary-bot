@@ -6,7 +6,7 @@ LIBRARY_TZ = ZoneInfo("Europe/Minsk")
 LIBRARY_NAME = {
 "be":"Гродзенская абласная навуковая бібліятэка імя Я. Ф. Карскага","ru":"Гродненская областная научная библиотека имени Я. Ф. Карского","en":"Y. F. Karski Grodno Regional Scientific Library","uk":"Гродненська обласна наукова бібліотека імені Я. Ф. Карського","pl":"Grodzieńska Obwodowa Biblioteka Naukowa im. J.F. Karskiego"}
 ADDRESS = {"be":"вул. Карбышава 17, Гродна","ru":"ул. Карбышева 17, Гродно","en":"17 Karbysheva St., Grodno","uk":"вул. Карбишева 17, Гродно","pl":"ul. Karbyszewa 17, Grodno"}
-PHONE = "8 0152 71-89-46"
+PHONE = "+375 (152) 71-89-48; +375 (152) 71-89-45"
 DAYS = {
 "be":["Панядзелак","Аўторак","Серада","Чацвер","Пятніца","Субота","Нядзеля"],
 "ru":["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"],
@@ -69,4 +69,10 @@ def department_hours_text(lang, key):
     return "\n".join(lines)
 
 def hours_text(lang):
-    return department_hours_text(lang, "main")
+    spec = DEPARTMENTS["main"]
+    days = DAYS.get(lang, DAYS["ru"])
+    return "\\n".join(
+        f"{day}: {spec['days'][weekday][0]}—{spec['days'][weekday][1]}"
+        if weekday in spec["days"] else f"{day}: {'закрыто' if lang == 'ru' else 'Closed'}"
+        for weekday, day in enumerate(days)
+    )
