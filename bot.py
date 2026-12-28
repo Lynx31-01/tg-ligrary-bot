@@ -12,6 +12,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
 
+from books import format_book, random_book
 from library import ADDRESS, LIBRARY_TZ, hours_text, is_open_now
 from quotes import QUOTES
 from storage import Storage
@@ -50,6 +51,7 @@ def main_menu(lang: str, subscribed: bool) -> InlineKeyboardMarkup:
     builder.button(text=text(lang, "phone"), callback_data="phone")
     builder.button(text=text(lang, "status"), callback_data="status")
     builder.button(text=text(lang, "quote"), callback_data="quote")
+    builder.button(text=text(lang, "books"), callback_data="books")
     if subscribed:
         builder.button(text=text(lang, "unsubscribe"), callback_data="unsubscribe")
     else:
@@ -150,6 +152,15 @@ async def status(callback: CallbackQuery):
 async def quote(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
     await callback.message.edit_text(random_quote(lang), reply_markup=back_keyboard(lang))
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "books")
+async def book_of_day(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    await callback.message.edit_text(
+        format_book(random_book(), lang), reply_markup=back_keyboard(lang)
+    )
     await callback.answer()
 
 
