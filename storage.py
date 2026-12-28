@@ -1,40 +1,118 @@
 import sqlite3
+from datetime import datetime, timezone
 
 
 class Storage:
     def __init__(self, path: str):
         self.conn = sqlite3.connect(path, check_same_thread=False)
-        self.conn.execute("CREATE TABLE IF NOT EXISTS users (chat_id INTEGER PRIMARY KEY, language TEXT NOT NULL DEFAULT 'be', subscribed INTEGER NOT NULL DEFAULT 0)")
-        self.conn.execute("CREATE TABLE IF NOT EXISTS feedback_state (chat_id INTEGER PRIMARY KEY, pending INTEGER NOT NULL DEFAULT 0)")
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS users (chat_id INTEGER PRIMARY KEY, language TEXT NOT NULL DEFAULT 'be', subscribed INTEGER NOT NULL DEFAULT 0)"
+        )
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS feedback_state (chat_id INTEGER PRIMARY KEY, pending INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT 'librarian')"
+        )
+        # Migrate databases created by earlier bot versions.
+        columns = {row[1] for row in self.conn.execute("PRAGMA table_info(feedback_state)")}
+        if "mode" not in columns:
+            self.conn.execute(
+                "ALTER TABLE feedback_state ADD COLUMN mode TEXT NOT NULL DEFAULT 'librarian'"
+            )
+        self.conn.execute(
+            """CREATE TABLE IF NOT EXISTS reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chat_id INTEGER NOT NULL,
+                username TEXT,
+                display_name TEXT,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                is_read INTEGER NOT NULL DEFAULT 0
+            )"""
+        )
         self.conn.commit()
 
     def get_language(self, chat_id):
         self.conn.execute("INSERT OR IGNORE INTO users (chat_id) VALUES (?)", (chat_id,))
         self.conn.commit()
-        return self.conn.execute("SELECT language FROM users WHERE chat_id=?", (chat_id,)).fetchone()[0]
+        return self.conn.execute(
+            "SELECT language FROM users WHERE chat_id=?", (chat_id,)
+        ).fetchone()[0]
 
     def set_language(self, chat_id, language):
-        self.conn.execute("INSERT INTO users (chat_id, language) VALUES (?, ?) ON CONFLICT(chat_id) DO UPDATE SET language=excluded.language", (chat_id, language))
+        self.conn.execute(
+            "INSERT INTO users (chat_id, language) VALUES (?, ?) "
+            "ON CONFLICT(chat_id) DO UPDATE SET language=excluded.language",
+            (chat_id, language),
+        )
         self.conn.commit()
 
     def is_subscribed(self, chat_id):
         self.get_language(chat_id)
-        return bool(self.conn.execute("SELECT subscribed FROM users WHERE chat_id=?", (chat_id,)).fetchone()[0])
+        return bool(
+            self.conn.execute(
+                "SELECT subscribed FROM users WHERE chat_id=?", (chat_id,)
+            ).fetchone()[0]
+        )
 
     def set_subscribed(self, chat_id, subscribed):
-        self.conn.execute("INSERT INTO users (chat_id, subscribed) VALUES (?, ?) ON CONFLICT(chat_id) DO UPDATE SET subscribed=excluded.subscribed", (chat_id, int(subscribed)))
+        self.conn.execute(
+            "INSERT INTO users (chat_id, subscribed) VALUES (?, ?) "
+            "ON CONFLICT(chat_id) DO UPDATE SET subscribed=excluded.subscribed",
+            (chat_id, int(subscribed)),
+        )
         self.conn.commit()
 
     def subscribers(self):
-        return self.conn.execute("SELECT chat_id, language FROM users WHERE subscribed=1").fetchall()
+        return self.conn.execute(
+            "SELECT chat_id, language FROM users WHERE subscribed=1"
+        ).fetchall()
 
-    def set_feedback_pending(self, chat_id, pending=True):
-        self.conn.execute("INSERT INTO feedback_state(chat_id,pending) VALUES(?,?) ON CONFLICT(chat_id) DO UPDATE SET pending=excluded.pending", (chat_id, int(pending)))
+    def set_feedback_pending(self, chat_id, pending=True, mode="librarian"):
+        self.conn.execute(
+            "INSERT INTO feedback_state(chat_id,pending,mode) VALUES(?,?,?) "
+            "ON CONFLICT(chat_id) DO UPDATE SET pending=excluded.pending, mode=excluded.mode",
+            (chat_id, int(pending), mode),
+        )
         self.conn.commit()
 
     def is_feedback_pending(self, chat_id):
-        row = self.conn.execute("SELECT pending FROM feedback_state WHERE chat_id=?", (chat_id,)).fetchone()
+        row = self.conn.execute(
+            "SELECT pending FROM feedback_state WHERE chat_id=?", (chat_id,)
+        ).fetchone()
         return bool(row and row[0])
+
+    def get_feedback_mode(self, chat_id):
+        row = self.conn.execute(
+            "SELECT mode FROM feedback_state WHERE chat_id=? AND pending=1",
+            (chat_id,),
+        ).fetchone()
+        return row[0] if row else None
+
+    def add_review(self, chat_id, username, display_name, message):
+        cursor = self.conn.execute(
+            "INSERT INTO reviews(chat_id,username,display_name,message,created_at) "
+            "VALUES(?,?,?,?,?)",
+            (
+                chat_id,
+                username,
+                display_name,
+                message,
+                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            ),
+        )
+        self.conn.commit()
+        return cursor.lastrowid
+
+    def list_reviews(self, limit=20, unread_only=False):
+        where = "WHERE is_read=0" if unread_only else ""
+        return self.conn.execute(
+            f"SELECT id,chat_id,username,display_name,message,created_at,is_read "
+            f"FROM reviews {where} ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+
+    def mark_review_read(self, review_id):
+        self.conn.execute("UPDATE reviews SET is_read=1 WHERE id=?", (review_id,))
+        self.conn.commit()
 
     def close(self):
         self.conn.close()
