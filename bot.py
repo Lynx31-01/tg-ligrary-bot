@@ -75,6 +75,7 @@ def safe_edit(message, content, markup):
 @dp.message(CommandStart())
 async def start(message: Message):
     chat_id = message.chat.id
+    storage.set_feedback_pending(chat_id, False)
     lang = storage.get_language(chat_id)
     await message.answer(f"{text(lang,'greeting')}\n\n{text(lang,'choose')}", reply_markup=main_menu(lang, storage.is_subscribed(chat_id)))
 
@@ -106,6 +107,7 @@ async def cancel_feedback(message: Message):
 @dp.callback_query(F.data == "menu")
 async def menu(callback: CallbackQuery):
     chat_id = callback.message.chat.id
+    storage.set_feedback_pending(chat_id, False)
     lang = storage.get_language(chat_id)
     await safe_edit(callback.message, text(lang,"choose"), main_menu(lang, storage.is_subscribed(chat_id)))
     await callback.answer()
