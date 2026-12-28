@@ -37,7 +37,9 @@ class _HeadingLinks(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "a" and self.anchor is not None:
             title = " ".join(self.anchor["title"].split())
-            if not title and not self.anchor["inside_heading"]:
+            if not self.anchor["inside_heading"] and (
+                not title or title.lower() in {"continue reading", "перайсці да падзеі"}
+            ):
                 title = self.pending_heading
             if title and len(title) > 5:
                 self.items.append((title, self.anchor["url"]))
