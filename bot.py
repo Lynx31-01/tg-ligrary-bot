@@ -48,7 +48,7 @@ def back_keyboard(lang):
 
 def main_menu(lang, subscribed):
     builder = InlineKeyboardBuilder()
-    for key in ("address","hours","phone","website","map","catalog","updates","schedule","faq","feedback","status","quote","books"):
+    for key in ("address","hours","phone","website","catalog","updates","schedule","faq","feedback","review","status","quote","books"):
         builder.button(text=text(lang,key), callback_data=key)
     builder.button(text=text(lang,"unsubscribe" if subscribed else "subscribe"), callback_data="unsubscribe" if subscribed else "subscribe")
     builder.button(text=text(lang,"language"), callback_data="language")
