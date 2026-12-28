@@ -11,6 +11,7 @@ from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton, Inli
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 from dotenv import load_dotenv
 
 from books import BOOKS, GENRES, books_by_genre, format_book, genre_label, random_book
@@ -48,9 +49,8 @@ def back_keyboard(lang):
 
 def main_menu(lang, subscribed):
     builder = InlineKeyboardBuilder()
-    for key in ("address","hours","phone","website","catalog","updates","schedule","faq","feedback","review","status","quote","books"):
+    for key in ("address","hours","phone","website","catalog","updates","subscriptions","schedule","faq","feedback","review","status","quote","books"):
         builder.button(text=text(lang,key), callback_data=key)
-    builder.button(text=text(lang,"unsubscribe" if subscribed else "subscribe"), callback_data="unsubscribe" if subscribed else "subscribe")
     builder.button(text=text(lang,"language"), callback_data="language")
     builder.adjust(1)
     return builder.as_markup()
@@ -280,6 +280,61 @@ async def updates_menu(callback: CallbackQuery):
     await safe_edit(callback.message,text(lang,"updates_intro"),builder.as_markup())
     await callback.answer()
 
+def subscriptions_keyboard(lang, chat_id):
+    builder = InlineKeyboardBuilder()
+    for kind, key in (("news", "news"), ("events", "events")):
+        active = storage.is_update_subscribed(chat_id, kind)
+        label = text(lang, "subscription_on" if active else "subscription_off").format(
+            name=text(lang, key)
+        )
+        builder.button(text=label, callback_data=f"subscription:{kind}")
+    builder.button(text=text(lang, "back"), callback_data="menu")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+@dp.callback_query(F.data == "subscriptions")
+async def subscriptions_menu(callback: CallbackQuery):
+    chat_id = callback.message.chat.id
+    lang = storage.get_language(chat_id)
+    await safe_edit(
+        callback.message,
+        text(lang, "subscriptions_intro"),
+        subscriptions_keyboard(lang, chat_id),
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("subscription:"))
+async def toggle_update_subscription(callback: CallbackQuery):
+    chat_id = callback.message.chat.id
+    lang = storage.get_language(chat_id)
+    kind = callback.data.split(":", 1)[1]
+    if kind not in ("news", "events"):
+        await callback.answer()
+        return
+
+    enabled = storage.is_update_subscribed(chat_id, kind)
+    if enabled:
+        storage.set_update_subscription(chat_id, kind, False)
+        message_key = "subscription_disabled"
+    else:
+        items = await get_updates(kind)
+        if not items:
+            await callback.answer(text(lang, "subscription_unavailable"), show_alert=True)
+            return
+        # Establish a baseline: never send old posts when a user first subscribes.
+        storage.set_update_subscription(chat_id, kind, True, items[0]["url"])
+        message_key = "subscription_enabled"
+
+    await safe_edit(
+        callback.message,
+        text(lang, message_key).format(name=text(lang, kind)),
+        subscriptions_keyboard(lang, chat_id),
+    )
+    await callback.answer()
+
+
 @dp.callback_query(F.data.startswith("updates:"))
 async def updates_list(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
@@ -439,11 +494,61 @@ async def send_daily_quotes():
         except Exception:
             LOG.exception("Failed to send daily quote to %s",chat_id)
 
+async def send_update_notifications():
+    for kind in ("news", "events"):
+        subscribers = storage.update_subscribers(kind)
+        if not subscribers:
+            continue
+        items = await get_updates(kind)
+        if not items:
+            continue
+
+        for chat_id, lang, last_url in subscribers:
+            if not last_url:
+                storage.set_last_update_url(chat_id, kind, items[0]["url"])
+                continue
+            new_items = []
+            marker_found = False
+            for item in items:
+                if item["url"] == last_url:
+                    marker_found = True
+                    break
+                new_items.append(item)
+            if not marker_found:
+                LOG.warning("Update cursor for %s is outside the latest feed for chat %s", kind, chat_id)
+
+            if not new_items:
+                continue
+
+            label = text(lang, "news" if kind == "news" else "events")
+            sent_all = True
+            for item in reversed(new_items):
+                try:
+                    await bot.send_message(
+                        chat_id,
+                        f"{label}\\n\\n{item['title']}\\n{item['url']}",
+                        disable_web_page_preview=True,
+                    )
+                except TelegramForbiddenError:
+                    LOG.info("Removing blocked %s subscriber %s", kind, chat_id)
+                    storage.remove_update_subscriber(chat_id, kind)
+                    sent_all = False
+                    break
+                except Exception:
+                    LOG.exception("Failed to send %s update to %s", kind, chat_id)
+                    sent_all = False
+                    break
+            if sent_all:
+                storage.set_last_update_url(chat_id, kind, items[0]["url"])
+
+
 async def main():
     scheduler=AsyncIOScheduler(timezone=LIBRARY_TZ)
     scheduler.add_job(send_daily_quotes,CronTrigger(hour=int(os.getenv("QUOTE_HOUR","9")),minute=int(os.getenv("QUOTE_MINUTE","0"))))
+    interval = max(5, int(os.getenv("UPDATES_INTERVAL_MINUTES", "30")))
+    scheduler.add_job(send_update_notifications, IntervalTrigger(minutes=interval))
     scheduler.start()
-    LOG.info("Bot started; daily quotes at %s:%s",os.getenv("QUOTE_HOUR","9"),os.getenv("QUOTE_MINUTE","0"))
+    LOG.info("Bot started; daily quotes at %s:%s; news/events every %s minutes",os.getenv("QUOTE_HOUR","9"),os.getenv("QUOTE_MINUTE","0"),interval)
     try:
         await dp.start_polling(bot)
     finally:
