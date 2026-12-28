@@ -1,0 +1,67 @@
+"""Lightweight reader for public news/event headings on grodnolib.by."""
+import asyncio
+from html.parser import HTMLParser
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+from content import EVENTS_URL, NEWS_URL, WEBSITE
+
+CACHE_SECONDS = 900
+_cache = {}
+
+
+class _HeadingLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.heading_depth = 0
+        self.anchor = None
+        self.items = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ("h2", "h3", "h4"):
+            self.heading_depth += 1
+        if tag == "a" and self.heading_depth and attrs.get("href"):
+            self.anchor = {"title": "", "url": attrs["href"]}
+
+    def handle_data(self, data):
+        if self.anchor is not None:
+            self.anchor["title"] += data
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.anchor is not None:
+            title = " ".join(self.anchor["title"].split())
+            if title and len(title) > 5:
+                self.items.append((title, self.anchor["url"]))
+            self.anchor = None
+        if tag in ("h2", "h3", "h4") and self.heading_depth:
+            self.heading_depth -= 1
+
+
+def _fetch(url):
+    request = Request(url, headers={"User-Agent": "KarskiLibraryTelegramBot/1.0"})
+    with urlopen(request, timeout=8) as response:
+        html = response.read(1_500_000).decode("utf-8", errors="replace")
+    parser = _HeadingLinks()
+    parser.feed(html)
+    seen, result = set(), []
+    for title, link in parser.items:
+        absolute = link if link.startswith("http") else WEBSITE.rstrip("/") + "/" + link.lstrip("/")
+        if absolute not in seen and absolute.startswith("https://"):
+            seen.add(absolute)
+            result.append({"title": title, "url": absolute})
+    return result[:8]
+
+
+async def get_updates(kind):
+    url = EVENTS_URL if kind == "events" else NEWS_URL
+    now = asyncio.get_running_loop().time()
+    cached = _cache.get(kind)
+    if cached and now - cached[0] < CACHE_SECONDS:
+        return cached[1]
+    try:
+        items = await asyncio.to_thread(_fetch, url)
+    except (OSError, URLError, TimeoutError, ValueError):
+        items = []
+    _cache[kind] = (now, items)
+    return items

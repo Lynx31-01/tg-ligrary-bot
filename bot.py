@@ -3,249 +3,327 @@ import logging
 import os
 import random
 from datetime import datetime
+from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.exceptions import TelegramForbiddenError, TelegramBadRequest
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
 
 from books import format_book, random_book
-from library import ADDRESS, LIBRARY_TZ, MAP_URL, PHONE, WEBSITE, hours_text, is_open_now
+from content import ASK_LIBRARIAN_URL, CATALOG_URL, DATABASES_URL, EVENTS_URL, LOCAL_HISTORY_URL, MAP_URL, NEWS_URL, ONLINE_LITERATURE_URL, RESOURCE_URLS, RULES_URL, VIRTUAL_READING_URL, WEBSITE
+from feature_texts import FEATURE_TEXTS
+from library import ADDRESS, DAYS, DEPARTMENTS, LIBRARY_TZ, PHONE, department_hours_text, is_open_now
 from quotes import QUOTES
+from site_updates import get_updates
 from storage import Storage
 from texts import TEXTS
 
 load_dotenv()
-
 logging.basicConfig(level=logging.INFO)
 LOG = logging.getLogger(__name__)
 
-bot = Bot(os.environ["BOT_TOKEN"])
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+if not BOT_TOKEN:
+    raise RuntimeError("BOT_TOKEN is missing. Add it to the .env file before starting the bot.")
+bot = Bot(BOT_TOKEN)
 dp = Dispatcher()
-storage = Storage(os.environ.get("DATABASE_PATH", "library_bot.db"))
+storage = Storage(os.getenv("DATABASE_PATH", "library_bot.db"))
+LANGUAGE_NAMES = {"be":"Беларуская","ru":"Русский","en":"English","uk":"Українська","pl":"Polski"}
+DEPARTMENT_KEYS = ("main","fund","art","child","youth","foreign","admin")
 
-LANGUAGE_NAMES = {"be": "Беларуская", "ru": "Русский", "en": "English", "uk": "Українська", "pl": "Polski"}
+def text(lang, key):
+    return FEATURE_TEXTS.get(lang, FEATURE_TEXTS["ru"]).get(key, TEXTS.get(lang, TEXTS["ru"]).get(key, key))
 
-
-def text(lang: str, key: str) -> str:
-    return TEXTS.get(lang, TEXTS["ru"])[key]
-
-
-def random_quote(lang: str) -> str:
+def random_quote(lang):
     return random.choice(QUOTES.get(lang) or QUOTES["ru"])
 
-
-def back_keyboard(lang: str) -> InlineKeyboardMarkup:
+def back_keyboard(lang):
     builder = InlineKeyboardBuilder()
-    builder.button(text=text(lang, "back"), callback_data="menu")
+    builder.button(text=text(lang,"back"), callback_data="menu")
     return builder.as_markup()
 
-
-def main_menu(lang: str, subscribed: bool) -> InlineKeyboardMarkup:
+def main_menu(lang, subscribed):
     builder = InlineKeyboardBuilder()
-    builder.button(text=text(lang, "address"), callback_data="address")
-    builder.button(text=text(lang, "hours"), callback_data="hours")
-    builder.button(text=text(lang, "phone"), callback_data="phone")
-    builder.button(text=text(lang, "website"), callback_data="website")
-    builder.button(text=text(lang, "map"), callback_data="map")
-    builder.button(text=text(lang, "status"), callback_data="status")
-    builder.button(text=text(lang, "quote"), callback_data="quote")
-    builder.button(text=text(lang, "books"), callback_data="books")
-    if subscribed:
-        builder.button(text=text(lang, "unsubscribe"), callback_data="unsubscribe")
-    else:
-        builder.button(text=text(lang, "subscribe"), callback_data="subscribe")
-    builder.button(text=text(lang, "language"), callback_data="language")
+    for key in ("address","hours","phone","website","map","catalog","updates","schedule","faq","feedback","status","quote","books"):
+        builder.button(text=text(lang,key), callback_data=key)
+    builder.button(text=text(lang,"unsubscribe" if subscribed else "subscribe"), callback_data="unsubscribe" if subscribed else "subscribe")
+    builder.button(text=text(lang,"language"), callback_data="language")
     builder.adjust(1)
     return builder.as_markup()
 
-
-def language_keyboard() -> InlineKeyboardMarkup:
+def language_keyboard():
     builder = InlineKeyboardBuilder()
     for code, name in LANGUAGE_NAMES.items():
         builder.button(text=name, callback_data=f"lang:{code}")
     builder.adjust(2)
     return builder.as_markup()
 
+def url_keyboard(rows, lang):
+    builder = InlineKeyboardBuilder()
+    for title, url in rows:
+        builder.row(InlineKeyboardButton(text=title, url=url))
+    builder.row(InlineKeyboardButton(text=text(lang,"back"), callback_data="menu"))
+    return builder.as_markup()
+
+def safe_edit(message, content, markup):
+    return message.edit_text(content, reply_markup=markup, disable_web_page_preview=True)
 
 @dp.message(CommandStart())
 async def start(message: Message):
     chat_id = message.chat.id
     lang = storage.get_language(chat_id)
-    await message.answer(
-        f"{text(lang, 'greeting')}\n\n{text(lang, 'choose')}",
-        reply_markup=main_menu(lang, storage.is_subscribed(chat_id)),
-    )
-
+    await message.answer(f"{text(lang,'greeting')}\n\n{text(lang,'choose')}", reply_markup=main_menu(lang, storage.is_subscribed(chat_id)))
 
 @dp.message(Command("quote"))
 async def quote_command(message: Message):
-    lang = storage.get_language(message.chat.id)
-    await message.answer(random_quote(lang))
-
+    await message.answer(random_quote(storage.get_language(message.chat.id)))
 
 @dp.message(Command("subscribe"))
 async def subscribe_command(message: Message):
-    chat_id = message.chat.id
-    storage.set_subscribed(chat_id, True)
-    lang = storage.get_language(chat_id)
-    await message.answer(text(lang, "subscribed"))
-
+    storage.set_subscribed(message.chat.id, True)
+    await message.answer(text(storage.get_language(message.chat.id),"subscribed"))
 
 @dp.message(Command("unsubscribe"))
 async def unsubscribe_command(message: Message):
-    chat_id = message.chat.id
-    storage.set_subscribed(chat_id, False)
-    lang = storage.get_language(chat_id)
-    await message.answer(text(lang, "unsubscribed"))
-
+    storage.set_subscribed(message.chat.id, False)
+    await message.answer(text(storage.get_language(message.chat.id),"unsubscribed"))
 
 @dp.message(Command("lang"))
 async def lang_command(message: Message):
-    await message.answer(text(storage.get_language(message.chat.id), "language"), reply_markup=language_keyboard())
+    lang = storage.get_language(message.chat.id)
+    await message.answer(text(lang,"language"), reply_markup=language_keyboard())
 
+@dp.message(Command("cancel"))
+async def cancel_feedback(message: Message):
+    lang = storage.get_language(message.chat.id)
+    storage.set_feedback_pending(message.chat.id, False)
+    await message.answer(text(lang,"feedback_cancel"))
 
 @dp.callback_query(F.data == "menu")
 async def menu(callback: CallbackQuery):
     chat_id = callback.message.chat.id
     lang = storage.get_language(chat_id)
-    await callback.message.edit_text(
-        text(lang, "choose"),
-        reply_markup=main_menu(lang, storage.is_subscribed(chat_id)),
-    )
+    await safe_edit(callback.message, text(lang,"choose"), main_menu(lang, storage.is_subscribed(chat_id)))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "address")
 async def address(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await callback.message.edit_text(
-        f"{text(lang, 'address')}: {ADDRESS[lang]}", reply_markup=back_keyboard(lang)
-    )
+    await safe_edit(callback.message, f"{text(lang,'address')}: {ADDRESS[lang]}", back_keyboard(lang))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "hours")
 async def hours(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await callback.message.edit_text(hours_text(lang), reply_markup=back_keyboard(lang))
+    await safe_edit(callback.message, department_hours_text(lang,"main"), back_keyboard(lang))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "phone")
 async def phone(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await callback.message.edit_text(PHONE, reply_markup=back_keyboard(lang))
+    await safe_edit(callback.message, PHONE, back_keyboard(lang))
     await callback.answer()
-
-
 
 @dp.callback_query(F.data == "website")
 async def website(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await callback.message.edit_text(
-        f"{text(lang, 'website_msg')}\n{WEBSITE}", reply_markup=back_keyboard(lang)
-    )
+    await safe_edit(callback.message, text(lang,"website_msg"), url_keyboard([("grodnolib.by",WEBSITE)],lang))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "map")
 async def map_link(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await callback.message.edit_text(
-        f"{text(lang, 'address')}: {ADDRESS[lang]}\n{MAP_URL}", reply_markup=back_keyboard(lang)
-    )
+    await safe_edit(callback.message, f"{text(lang,'address')}: {ADDRESS[lang]}", url_keyboard([("Яндекс.Карты",MAP_URL)],lang))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "status")
 async def status(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    key = "open" if is_open_now(datetime.now(LIBRARY_TZ)) else "closed"
-    await callback.message.edit_text(text(lang, key), reply_markup=back_keyboard(lang))
+    key = "status_open" if is_open_now(datetime.now(LIBRARY_TZ),"main") else "status_closed"
+    await safe_edit(callback.message, text(lang,key), back_keyboard(lang))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "quote")
 async def quote(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await callback.message.edit_text(random_quote(lang), reply_markup=back_keyboard(lang))
+    await safe_edit(callback.message, random_quote(lang), back_keyboard(lang))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "books")
 async def book_of_day(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await callback.message.edit_text(
-        format_book(random_book(), lang), reply_markup=back_keyboard(lang)
-    )
+    await safe_edit(callback.message, format_book(random_book(),lang), back_keyboard(lang))
     await callback.answer()
 
+@dp.callback_query(F.data == "catalog")
+async def catalog(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    rows = [(text(lang,key),url) for key,url in RESOURCE_URLS.items()]
+    await safe_edit(callback.message, text(lang,"catalog_intro"), url_keyboard(rows,lang))
+    await callback.answer()
+
+@dp.callback_query(F.data == "updates")
+async def updates_menu(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    builder = InlineKeyboardBuilder()
+    builder.button(text=text(lang,"news"),callback_data="updates:news")
+    builder.button(text=text(lang,"events"),callback_data="updates:events")
+    builder.button(text=text(lang,"back"),callback_data="menu")
+    builder.adjust(1)
+    await safe_edit(callback.message,text(lang,"updates_intro"),builder.as_markup())
+    await callback.answer()
+
+@dp.callback_query(F.data.startswith("updates:"))
+async def updates_list(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    kind = callback.data.split(":",1)[1]
+    if kind not in ("news","events"):
+        await callback.answer()
+        return
+    items = await get_updates(kind)
+    title = text(lang,"news" if kind=="news" else "events")
+    fallback_url = NEWS_URL if kind=="news" else EVENTS_URL
+    if items:
+        lines = [title,""]
+        for item in items[:7]:
+            lines.append(f"• <a href=\"{item['url']}\">{_html(item['title'])}</a>")
+        body = "\n".join(lines)
+    else:
+        body = f"{title}\n\n{text(lang,'updates_empty')}"
+    await callback.message.edit_text(body,reply_markup=url_keyboard([(text(lang,"open_news" if kind=="news" else "open_events"),fallback_url)],lang),parse_mode="HTML",disable_web_page_preview=True)
+    await callback.answer()
+
+def _html(value):
+    import html
+    return html.escape(value,quote=True)
+
+@dp.callback_query(F.data == "schedule")
+async def schedule_menu(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    builder = InlineKeyboardBuilder()
+    for key in DEPARTMENT_KEYS:
+        builder.button(text=text(lang,f"schedule_{key}"),callback_data=f"schedule:{key}")
+    builder.button(text=text(lang,"back"),callback_data="menu")
+    builder.adjust(1)
+    await safe_edit(callback.message,text(lang,"schedule_intro"),builder.as_markup())
+    await callback.answer()
+
+@dp.callback_query(F.data.startswith("schedule:"))
+async def schedule_detail(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    key = callback.data.split(":",1)[1]
+    if key not in DEPARTMENTS:
+        await callback.answer()
+        return
+    now = datetime.now(LIBRARY_TZ)
+    body = department_hours_text(lang,key)
+    if is_open_now(now,key):
+        body += "\n\n🟢 Сейчас открыто."
+    else:
+        body += "\n\n🔴 Сейчас закрыто."
+    await safe_edit(callback.message,body,back_keyboard(lang))
+    await callback.answer()
+
+@dp.callback_query(F.data == "faq")
+async def faq(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    rows = [(text(lang,"faq_rules"),RULES_URL),(text(lang,"faq_ask"),ASK_LIBRARIAN_URL)]
+    await safe_edit(callback.message,text(lang,"faq_intro")+"\n\n"+text(lang,"faq_text"),url_keyboard(rows,lang))
+    await callback.answer()
+
+@dp.callback_query(F.data == "feedback")
+async def feedback(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    admin_id = os.getenv("ADMIN_CHAT_ID")
+    if not admin_id:
+        await safe_edit(callback.message,text(lang,"feedback_unavailable"),url_keyboard([(text(lang,"faq_ask"),ASK_LIBRARIAN_URL)],lang))
+    else:
+        storage.set_feedback_pending(callback.message.chat.id,True)
+        await safe_edit(callback.message,text(lang,"feedback_prompt"),back_keyboard(lang))
+    await callback.answer()
+
+@dp.message(F.text)
+async def receive_feedback(message: Message):
+    chat_id = message.chat.id
+    if not storage.is_feedback_pending(chat_id):
+        return
+    lang = storage.get_language(chat_id)
+    admin_id = os.getenv("ADMIN_CHAT_ID")
+    if not admin_id:
+        storage.set_feedback_pending(chat_id,False)
+        await message.answer(text(lang,"feedback_unavailable"),reply_markup=url_keyboard([(text(lang,"faq_ask"),ASK_LIBRARIAN_URL)],lang))
+        return
+    sender = message.from_user
+    identity = f"@{sender.username}" if sender and sender.username else f"user_id={sender.id if sender else chat_id}"
+    try:
+        await bot.send_message(int(admin_id),f"Новое обращение библиотеке\nОт: {identity}\nChat ID: {chat_id}\n\n{message.text}")
+    except (ValueError, TelegramForbiddenError, TelegramBadRequest):
+        LOG.exception("Could not forward feedback")
+        await message.answer(text(lang,"feedback_unavailable"),reply_markup=url_keyboard([(text(lang,"faq_ask"),ASK_LIBRARIAN_URL)],lang))
+    else:
+        await message.answer(text(lang,"feedback_sent"))
+    finally:
+        storage.set_feedback_pending(chat_id,False)
 
 @dp.callback_query(F.data == "subscribe")
 async def subscribe(callback: CallbackQuery):
-    chat_id = callback.message.chat.id
-    storage.set_subscribed(chat_id, True)
-    lang = storage.get_language(chat_id)
-    await callback.message.edit_text(text(lang, "subscribed"), reply_markup=back_keyboard(lang))
+    chat_id=callback.message.chat.id
+    storage.set_subscribed(chat_id,True)
+    lang=storage.get_language(chat_id)
+    await safe_edit(callback.message,text(lang,"subscribed"),back_keyboard(lang))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "unsubscribe")
 async def unsubscribe(callback: CallbackQuery):
-    chat_id = callback.message.chat.id
-    storage.set_subscribed(chat_id, False)
-    lang = storage.get_language(chat_id)
-    await callback.message.edit_text(text(lang, "unsubscribed"), reply_markup=back_keyboard(lang))
+    chat_id=callback.message.chat.id
+    storage.set_subscribed(chat_id,False)
+    lang=storage.get_language(chat_id)
+    await safe_edit(callback.message,text(lang,"unsubscribed"),back_keyboard(lang))
     await callback.answer()
-
 
 @dp.callback_query(F.data == "language")
 async def language(callback: CallbackQuery):
-    lang = storage.get_language(callback.message.chat.id)
-    await callback.message.edit_text(text(lang, "language"), reply_markup=language_keyboard())
+    lang=storage.get_language(callback.message.chat.id)
+    await safe_edit(callback.message,text(lang,"language"),language_keyboard())
     await callback.answer()
-
 
 @dp.callback_query(F.data.startswith("lang:"))
 async def pick_language(callback: CallbackQuery):
-    chat_id = callback.message.chat.id
-    lang = callback.data.split(":", 1)[1]
-    storage.set_language(chat_id, lang)
-    await callback.message.edit_text(
-        text(lang, "language_changed"),
-        reply_markup=main_menu(lang, storage.is_subscribed(chat_id)),
-    )
+    chat_id=callback.message.chat.id
+    lang=callback.data.split(":",1)[1]
+    if lang not in LANGUAGE_NAMES:
+        await callback.answer("Unsupported language",show_alert=True)
+        return
+    storage.set_language(chat_id,lang)
+    await safe_edit(callback.message,text(lang,"language_changed"),main_menu(lang,storage.is_subscribed(chat_id)))
     await callback.answer()
 
-
 async def send_daily_quotes():
-    for chat_id, lang in storage.subscribers():
+    for chat_id,lang in storage.subscribers():
         try:
-            await bot.send_message(chat_id, f"{text(lang, 'daily_quote')}\n\n{random_quote(lang)}")
+            await bot.send_message(chat_id,f"{text(lang,'daily_quote')}\n\n{random_quote(lang)}")
+        except TelegramForbiddenError:
+            LOG.info("Removing blocked subscriber %s",chat_id)
+            storage.set_subscribed(chat_id,False)
         except Exception:
-            LOG.exception("Failed to send daily quote to %s", chat_id)
-
+            LOG.exception("Failed to send daily quote to %s",chat_id)
 
 async def main():
-    scheduler = AsyncIOScheduler(timezone=LIBRARY_TZ)
-    scheduler.add_job(
-        send_daily_quotes,
-        CronTrigger(
-            hour=int(os.environ.get("QUOTE_HOUR", "9")),
-            minute=int(os.environ.get("QUOTE_MINUTE", "0")),
-        ),
-    )
+    scheduler=AsyncIOScheduler(timezone=LIBRARY_TZ)
+    scheduler.add_job(send_daily_quotes,CronTrigger(hour=int(os.getenv("QUOTE_HOUR","9")),minute=int(os.getenv("QUOTE_MINUTE","0"))))
     scheduler.start()
-    LOG.info("Bot started, daily quotes at %s:%s", os.environ.get("QUOTE_HOUR", "9"), os.environ.get("QUOTE_MINUTE", "0"))
+    LOG.info("Bot started; daily quotes at %s:%s",os.getenv("QUOTE_HOUR","9"),os.getenv("QUOTE_MINUTE","0"))
     try:
         await dp.start_polling(bot)
     finally:
-        scheduler.shutdown()
-
+        scheduler.shutdown(wait=False)
+        storage.close()
+        await bot.session.close()
 
 if __name__ == "__main__":
     asyncio.run(main())
