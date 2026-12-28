@@ -19,7 +19,7 @@ Telegram-бот Гродненской областной научной биб�
 1. Создайте бота через @BotFather.
 2. Установите Python 3.10+.
 3. Выполните `pip install -r requirements.txt`.
-4. Скопируйте `.env.example` в `.env` и заполните `BOT_TOKEN`. При желании положите `welcome.png` в корень проекта и укажите `START_IMAGE_PATH=welcome.png`.
+4. Скопируйте `.env.example` в `.env` и заполните `BOT_TOKEN`. При желании положите `welcome.jpeg` в корень проекта и укажите `START_IMAGE_PATH=welcome.jpeg`.
 5. Для пересылки обращений библиотекарю укажите `ADMIN_CHAT_ID` — Telegram chat ID сотрудника/служебного чата, куда бот имеет право отправлять сообщения.
 6. Запустите `python bot.py`.
 
