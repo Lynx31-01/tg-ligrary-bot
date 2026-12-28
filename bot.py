@@ -293,10 +293,10 @@ async def updates_list(callback: CallbackQuery):
     if items:
         lines = [title,""]
         for item in items[:7]:
-            lines.append(f"• <a href=\\"{_html(item['url'])}\\">{_html(item['title'])}</a>")
-        body = "\\n".join(lines)
+            lines.append(f"• <a href=\"{_html(item['url'])}\">{_html(item['title'])}</a>")
+        body = "\n".join(lines)
     else:
-        body = f"{title}\\n\\n{text(lang,'updates_empty')}"
+        body = f"{title}\n\n{text(lang,'updates_empty')}"
     await safe_edit(
         callback.message,
         body,
@@ -330,9 +330,9 @@ async def schedule_detail(callback: CallbackQuery):
     now = datetime.now(LIBRARY_TZ)
     body = department_hours_text(lang,key)
     if is_open_now(now,key):
-        body += "\\n\\n🟢 Сейчас открыто."
+        body += "\n\n🟢 Сейчас открыто."
     else:
-        body += "\\n\\n🔴 Сейчас закрыто."
+        body += "\n\n🔴 Сейчас закрыто."
     await safe_edit(callback.message,body,back_keyboard(lang))
     await callback.answer()
 
@@ -340,7 +340,7 @@ async def schedule_detail(callback: CallbackQuery):
 async def faq(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
     rows = [(text(lang,"faq_rules"),RULES_URL),(text(lang,"faq_ask"),ASK_LIBRARIAN_URL)]
-    await safe_edit(callback.message,text(lang,"faq_intro")+"\\n\\n"+text(lang,"faq_text"),url_keyboard(rows,lang))
+    await safe_edit(callback.message,text(lang,"faq_intro")+"\n\n"+text(lang,"faq_text"),url_keyboard(rows,lang))
     await callback.answer()
 
 @dp.callback_query(F.data == "feedback")
@@ -379,13 +379,13 @@ async def receive_feedback(message: Message):
         if admin_id:
             identity = "@" + sender.username if sender and sender.username else (sender.full_name if sender else str(chat_id))
             try:
-                await bot.send_message(int(admin_id), f"Новый отзыв №{review_id}\\nОт: {identity}\\nID: {chat_id}\\n\\n{message.text}\\n\\nИстория: /feedbacks")
+                await bot.send_message(int(admin_id), f"Новый отзыв №{review_id}\nОт: {identity}\nID: {chat_id}\n\n{message.text}\n\nИстория: /feedbacks")
             except (ValueError, TelegramForbiddenError, TelegramBadRequest):
                 LOG.exception("Review %s was saved but admin notification failed", review_id)
         return
     identity = f"@{sender.username}" if sender and sender.username else f"user_id={sender.id if sender else chat_id}"
     try:
-        await bot.send_message(int(admin_id),f"Новое обращение библиотеке\\nОт: {identity}\\nChat ID: {chat_id}\\n\\n{message.text}")
+        await bot.send_message(int(admin_id),f"Новое обращение библиотеке\nОт: {identity}\nChat ID: {chat_id}\n\n{message.text}")
     except (ValueError, TelegramForbiddenError, TelegramBadRequest):
         LOG.exception("Could not forward feedback")
         await message.answer(text(lang,"feedback_unavailable"),reply_markup=url_keyboard([(text(lang,"faq_ask"),ASK_LIBRARIAN_URL)],lang))
@@ -432,7 +432,7 @@ async def send_daily_quotes():
         try:
             compliment = random.choice(COMPLIMENTS.get(lang) or COMPLIMENTS["ru"])
             life_quote = random.choice(LIFE_QUOTES.get(lang) or LIFE_QUOTES["ru"])
-            await bot.send_message(chat_id,f"{text(lang,'daily_quote')}\\n\\n💛 {compliment}\\n\\n📖 {life_quote}")
+            await bot.send_message(chat_id,f"{text(lang,'daily_quote')}\n\n💛 {compliment}\n\n📖 {life_quote}")
         except TelegramForbiddenError:
             LOG.info("Removing blocked subscriber %s",chat_id)
             storage.set_subscribed(chat_id,False)
