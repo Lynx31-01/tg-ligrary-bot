@@ -34,6 +34,31 @@ class StorageTest(unittest.TestCase):
         self.assertFalse(self.storage.is_subscribed(1))
         self.assertEqual(self.storage.subscribers(), [])
 
+    def test_news_and_event_subscriptions_are_independent(self):
+        self.storage.set_language(1, "ru")
+        self.storage.set_update_subscription(1, "news", True, "https://grodnolib.by/news/1")
+        self.storage.set_update_subscription(1, "events", True, "https://grodnolib.by/events/1")
+        self.assertTrue(self.storage.is_update_subscribed(1, "news"))
+        self.assertTrue(self.storage.is_update_subscribed(1, "events"))
+        self.assertEqual(self.storage.update_subscribers("news"), [
+            (1, "ru", "https://grodnolib.by/news/1")
+        ])
+        self.storage.set_update_subscription(1, "news", False)
+        self.assertFalse(self.storage.is_update_subscribed(1, "news"))
+        self.assertTrue(self.storage.is_update_subscribed(1, "events"))
+
+    def test_update_cursor_can_be_advanced(self):
+        self.storage.set_update_subscription(5, "news", True, "https://grodnolib.by/old/")
+        self.storage.set_last_update_url(5, "news", "https://grodnolib.by/new/")
+        self.assertEqual(
+            self.storage.update_subscribers("news"),
+            [(5, "be", "https://grodnolib.by/new/")],
+        )
+
+    def test_invalid_update_subscription_kind_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.storage.set_update_subscription(1, "quotes", True)
+
     def test_review_is_saved_and_can_be_marked_read(self):
         review_id = self.storage.add_review(77, "reader", "Reader Name", "Спасибо за мероприятие!")
         reviews = self.storage.list_reviews()
