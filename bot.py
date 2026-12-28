@@ -515,32 +515,33 @@ async def send_update_notifications():
                     break
                 new_items.append(item)
             if not marker_found:
+                # The feed exposes only its latest eight entries; do not flood a
+                # subscriber with old posts if their cursor has fallen out.
                 LOG.warning("Update cursor for %s is outside the latest feed for chat %s", kind, chat_id)
+                storage.set_last_update_url(chat_id, kind, items[0]["url"])
+                continue
 
             if not new_items:
                 continue
 
             label = text(lang, "news" if kind == "news" else "events")
-            sent_all = True
             for item in reversed(new_items):
                 try:
                     await bot.send_message(
                         chat_id,
-                        f"{label}\\n\\n{item['title']}\\n{item['url']}",
+                        f"{label}\n\n{item['title']}\n{item['url']}",
                         disable_web_page_preview=True,
                     )
+                    # Advance after each successful send, so a later failure
+                    # does not cause already delivered posts to be repeated.
+                    storage.set_last_update_url(chat_id, kind, item["url"])
                 except TelegramForbiddenError:
                     LOG.info("Removing blocked %s subscriber %s", kind, chat_id)
                     storage.remove_update_subscriber(chat_id, kind)
-                    sent_all = False
                     break
                 except Exception:
                     LOG.exception("Failed to send %s update to %s", kind, chat_id)
-                    sent_all = False
                     break
-            if sent_all:
-                storage.set_last_update_url(chat_id, kind, items[0]["url"])
-
 
 async def main():
     scheduler=AsyncIOScheduler(timezone=LIBRARY_TZ)
