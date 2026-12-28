@@ -81,9 +81,9 @@ def department_hours_text(lang, key):
             line = f"{day_name}: {slot[0]}—{slot[1]}"
             lunch = spec.get("lunch", {}).get(weekday)
             if lunch:
-                line += f" ({LUNCH_LABEL.get(lang, LUNCH_LABEL[\"ru\"])} {lunch[0]}—{lunch[1]})"
+                line += f" ({LUNCH_LABEL.get(lang, LUNCH_LABEL['ru'])} {lunch[0]}—{lunch[1]})"
         else:
-            line = f"{day_name}: {CLOSED_LABEL.get(lang, CLOSED_LABEL[\"ru\"])}"
+            line = f"{day_name}: {CLOSED_LABEL.get(lang, CLOSED_LABEL['ru'])}"
         lines.append(line)
     sanitary = spec.get("sanitary")
     if sanitary:
