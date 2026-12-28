@@ -282,6 +282,11 @@ async def updates_menu(callback: CallbackQuery):
 
 def subscriptions_keyboard(lang, chat_id):
     builder = InlineKeyboardBuilder()
+    quote_active = storage.is_subscribed(chat_id)
+    builder.button(
+        text=text(lang, "unsubscribe" if quote_active else "subscribe"),
+        callback_data="subscription:quotes",
+    )
     for kind, key in (("news", "news"), ("events", "events")):
         active = storage.is_update_subscribed(chat_id, kind)
         label = text(lang, "subscription_on" if active else "subscription_off").format(
@@ -310,26 +315,31 @@ async def toggle_update_subscription(callback: CallbackQuery):
     chat_id = callback.message.chat.id
     lang = storage.get_language(chat_id)
     kind = callback.data.split(":", 1)[1]
-    if kind not in ("news", "events"):
+    if kind not in ("quotes", "news", "events"):
         await callback.answer()
         return
 
-    enabled = storage.is_update_subscribed(chat_id, kind)
-    if enabled:
-        storage.set_update_subscription(chat_id, kind, False)
-        message_key = "subscription_disabled"
+    if kind == "quotes":
+        enabled = storage.is_subscribed(chat_id)
+        storage.set_subscribed(chat_id, not enabled)
+        response = text(lang, "unsubscribed" if enabled else "subscribed")
     else:
-        items = await get_updates(kind)
-        if not items:
-            await callback.answer(text(lang, "subscription_unavailable"), show_alert=True)
-            return
-        # Establish a baseline: never send old posts when a user first subscribes.
-        storage.set_update_subscription(chat_id, kind, True, items[0]["url"])
-        message_key = "subscription_enabled"
+        enabled = storage.is_update_subscribed(chat_id, kind)
+        if enabled:
+            storage.set_update_subscription(chat_id, kind, False)
+            response = text(lang, "subscription_disabled").format(name=text(lang, kind))
+        else:
+            items = await get_updates(kind)
+            if not items:
+                await callback.answer(text(lang, "subscription_unavailable"), show_alert=True)
+                return
+            # Establish a baseline: never send old posts when a user first subscribes.
+            storage.set_update_subscription(chat_id, kind, True, items[0]["url"])
+            response = text(lang, "subscription_enabled").format(name=text(lang, kind))
 
     await safe_edit(
         callback.message,
-        text(lang, message_key).format(name=text(lang, kind)),
+        response,
         subscriptions_keyboard(lang, chat_id),
     )
     await callback.answer()
