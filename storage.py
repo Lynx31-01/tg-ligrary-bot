@@ -28,6 +28,14 @@ class Storage:
                 is_read INTEGER NOT NULL DEFAULT 0
             )"""
         )
+        self.conn.execute(
+            """CREATE TABLE IF NOT EXISTS update_subscriptions (
+                chat_id INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                last_url TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (chat_id, kind)
+            )"""
+        )
         self.conn.commit()
 
     def get_language(self, chat_id):
@@ -65,6 +73,50 @@ class Storage:
         return self.conn.execute(
             "SELECT chat_id, language FROM users WHERE subscribed=1"
         ).fetchall()
+
+    def set_update_subscription(self, chat_id, kind, enabled, last_url=""):
+        if kind not in ("news", "events"):
+            raise ValueError("Unsupported update subscription kind")
+        if enabled:
+            self.get_language(chat_id)
+            self.conn.execute(
+                "INSERT INTO update_subscriptions(chat_id, kind, last_url) VALUES(?,?,?) "
+                "ON CONFLICT(chat_id, kind) DO UPDATE SET last_url=excluded.last_url",
+                (chat_id, kind, last_url),
+            )
+        else:
+            self.conn.execute(
+                "DELETE FROM update_subscriptions WHERE chat_id=? AND kind=?",
+                (chat_id, kind),
+            )
+        self.conn.commit()
+
+    def is_update_subscribed(self, chat_id, kind):
+        row = self.conn.execute(
+            "SELECT 1 FROM update_subscriptions WHERE chat_id=? AND kind=?",
+            (chat_id, kind),
+        ).fetchone()
+        return bool(row)
+
+    def update_subscribers(self, kind):
+        if kind not in ("news", "events"):
+            raise ValueError("Unsupported update subscription kind")
+        return self.conn.execute(
+            "SELECT s.chat_id, u.language, s.last_url "
+            "FROM update_subscriptions s JOIN users u ON u.chat_id=s.chat_id "
+            "WHERE s.kind=? ORDER BY s.chat_id",
+            (kind,),
+        ).fetchall()
+
+    def set_last_update_url(self, chat_id, kind, url):
+        self.conn.execute(
+            "UPDATE update_subscriptions SET last_url=? WHERE chat_id=? AND kind=?",
+            (url, chat_id, kind),
+        )
+        self.conn.commit()
+
+    def remove_update_subscriber(self, chat_id, kind):
+        self.set_update_subscription(chat_id, kind, False)
 
     def set_feedback_pending(self, chat_id, pending=True, mode="librarian"):
         self.conn.execute(
