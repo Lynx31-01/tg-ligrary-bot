@@ -71,7 +71,7 @@ def department_hours_text(lang, key):
 def hours_text(lang):
     spec = DEPARTMENTS["main"]
     days = DAYS.get(lang, DAYS["ru"])
-    return "\\n".join(
+    return "\n".join(
         f"{day}: {spec['days'][weekday][0]}—{spec['days'][weekday][1]}"
         if weekday in spec["days"] else f"{day}: {'закрыто' if lang == 'ru' else 'Closed'}"
         for weekday, day in enumerate(days)
