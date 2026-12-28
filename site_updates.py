@@ -26,7 +26,7 @@ class _HeadingLinks(HTMLParser):
         if tag in ("h2", "h3", "h4"):
             self.heading_depth += 1
             self.heading_text = ""
-        if tag == "a" and (self.heading_depth or attrs.get("href")) and attrs.get("href"):
+        if tag == "a" and attrs.get("href") and (self.heading_depth or self.pending_heading):
             self.anchor = {"title": "", "url": attrs["href"], "inside_heading": bool(self.heading_depth)}
 
     def handle_data(self, data):
