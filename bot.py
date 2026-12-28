@@ -131,7 +131,7 @@ async def menu(callback: CallbackQuery):
 @dp.callback_query(F.data == "address")
 async def address(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await safe_edit(callback.message, f"{text(lang,'address')}: {ADDRESS[lang]}", back_keyboard(lang))
+    await safe_edit(callback.message, f"{text(lang,'address')}: {ADDRESS[lang]}", url_keyboard([('🗺 Как добраться', MAP_URL)], lang))
     await callback.answer()
 
 @dp.callback_query(F.data == "hours")
