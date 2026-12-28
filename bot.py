@@ -27,7 +27,7 @@ bot = Bot(os.environ["BOT_TOKEN"])
 dp = Dispatcher()
 storage = Storage(os.environ.get("DATABASE_PATH", "library_bot.db"))
 
-LANGUAGE_NAMES = {"be": "Беларуская", "ru": "Русский", "en": "English", "uk": "Українська"}
+LANGUAGE_NAMES = {"be": "Беларуская", "ru": "Русский", "en": "English", "uk": "Українська", "pl": "Polski"}
 
 
 def text(lang: str, key: str) -> str:

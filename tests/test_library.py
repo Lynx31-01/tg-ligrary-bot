@@ -45,13 +45,13 @@ class HoursTextTest(unittest.TestCase):
         self.assertIn("Пятница: закрыто", hours_text("ru"))
 
     def test_seven_lines(self):
-        for lang in ("be", "ru", "en", "uk"):
+        for lang in ("be", "ru", "en", "uk", "pl"):
             self.assertEqual(len(hours_text(lang).splitlines()), 7)
 
 
 class QuotesTest(unittest.TestCase):
     def test_all_languages_have_quotes(self):
-        for lang in ("be", "ru", "en", "uk"):
+        for lang in ("be", "ru", "en", "uk", "pl"):
             self.assertGreaterEqual(len(QUOTES[lang]), 1)
             for quote in QUOTES[lang]:
                 self.assertIsInstance(quote, str)

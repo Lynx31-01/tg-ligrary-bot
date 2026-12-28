@@ -8,6 +8,7 @@ LIBRARY_NAME = {
     "ru": "Гродненская областная научная библиотека имени Я. Ф. Карского",
     "en": "Y. F. Karski Grodno Regional Scientific Library",
     "uk": "Гродненська обласна наукова бібліотека імені Я. Ф. Карського",
+    "pl": "Grodzieńska Obwodowa Biblioteka Naukowa im. J.F. Karskiego",
 }
 
 ADDRESS = {
@@ -15,6 +16,7 @@ ADDRESS = {
     "ru": "ул. Карбышева 17, Гродно, Гродненская область",
     "en": "17 Karbysheva St., Grodno, Grodno Region",
     "uk": "вул. Карбишева 17, Гродно, Гродненська область",
+    "pl": "ul. Karbyszewa 17, Grodno, obwód grodzieński",
 }
 
 PHONE = "8 0152 71-89-46"
@@ -34,9 +36,10 @@ DAYS = {
     "ru": ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"],
     "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
     "uk": ["Понеділок", "Вівторок", "Середа", "Четвер", "П’ятниця", "Субота", "Неділя"],
+    "pl": ["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"],
 }
 
-CLOSED_WORD = {"be": "зачынена", "ru": "закрыто", "en": "Closed", "uk": "закрито"}
+CLOSED_WORD = {"be": "зачынена", "ru": "закрыто", "en": "Closed", "uk": "закрито", "pl": "zamknięte"}
 
 
 def is_open_now(now: datetime) -> bool:

@@ -27,4 +27,11 @@ QUOTES = {
         "Кожна прочитана сторінка наближає до нових пригод!",
         "Нехай ваш розум квітне, як полиці в бібліотеці! 🌿",
     ],
+    "pl": [
+        "Niech dzisiejszy dzień będzie ciepły jak karta interesującej książki! 📚",
+        "Czytasz wspaniale — książki to zauważają! ✨",
+        "Życzymy udanego dnia i ciekawych spotkań z książkami! 💛",
+        "Każda przeczytana strona przybliża nowe przygody!",
+        "Niech twój umysł kwitnie jak półki w bibliotece! 🌿",
+    ],
 }
