@@ -1,8 +1,8 @@
 """Lightweight reader for public news/event links on grodnolib.by."""
 import asyncio
 from html.parser import HTMLParser
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
-from urllib.parse import urljoin, urlparse
 
 from content import EVENTS_URL, NEWS_URL, WEBSITE
 
@@ -62,9 +62,16 @@ class _HeadingLinks(HTMLParser):
             self.pending_heading = " ".join(self.heading_text.split())
 
 
+def _encode_url_path(url):
+    """Percent-encode non-ASCII URL path characters before building an HTTP request."""
+    parts = urlsplit(url)
+    path = quote(parts.path, safe="/%:@!$&'()*+,;=-._~")
+    return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
+
+
 def _fetch(url):
     request = Request(
-        url,
+        _encode_url_path(url),
         headers={
             "User-Agent": "Mozilla/5.0 (compatible; KarskiLibraryTelegramBot/1.1)",
             "Accept": "text/html,application/xhtml+xml",
@@ -78,7 +85,7 @@ def _fetch(url):
     seen, result = set(), []
     for title, link in parser.items:
         absolute = urljoin(WEBSITE, link)
-        parsed = urlparse(absolute)
+        parsed = urlsplit(absolute)
         trusted_host = parsed.hostname == "grodnolib.by" or (
             parsed.hostname and parsed.hostname.endswith(".grodnolib.by")
         )
