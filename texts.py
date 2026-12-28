@@ -17,6 +17,9 @@ TEXTS = {
         "open": "Зараз бібліятэка адкрыта! 🟢",
         "closed": "Зараз бібліятэка зачынена. 🔴",
         "daily_quote": "💛 Ваша цытата на сёння:",
+        "website": "🌐 Вэб-сайт",
+        "map": "🗺 Як дабрацца",
+        "website_msg": "Афіцыйны сайт бібліятэкі:",
         "back": "🔙 У галоўнае меню",
     },
     "ru": {
@@ -37,6 +40,9 @@ TEXTS = {
         "open": "Библиотека сейчас открыта! 🟢",
         "closed": "Библиотека сейчас закрыта. 🔴",
         "daily_quote": "💛 Ваша цитата на сегодня:",
+        "website": "🌐 Сайт",
+        "map": "🗺 Как добраться",
+        "website_msg": "Официальный сайт библиотеки:",
         "back": "🔙 В главное меню",
     },
     "en": {
@@ -57,6 +63,9 @@ TEXTS = {
         "open": "The library is open right now! 🟢",
         "closed": "The library is closed right now. 🔴",
         "daily_quote": "💛 Your quote of the day:",
+        "website": "🌐 Website",
+        "map": "🗺 How to get there",
+        "website_msg": "The library official website:",
         "back": "🔙 Back to menu",
     },
     "uk": {
@@ -77,6 +86,9 @@ TEXTS = {
         "open": "Бібліотека зараз відкрита! 🟢",
         "closed": "Бібліотека зараз зачинена. 🔴",
         "daily_quote": "💛 Ваша цитата на сьогодні:",
+        "website": "🌐 Сайт",
+        "map": "🗺 Як дістатися",
+        "website_msg": "Офіційний сайт бібліотеки:",
         "back": "🔙 У головне меню",
     },
     "pl": {
@@ -97,6 +109,9 @@ TEXTS = {
         "open": "Biblioteka jest teraz otwarta! 🟢",
         "closed": "Biblioteka jest teraz zamknięta. 🔴",
         "daily_quote": "💛 Twój cytat na dziś:",
+        "website": "🌐 Strona internetowa",
+        "map": "🗺 Jak dojechać",
+        "website_msg": "Oficjalna strona biblioteki:",
         "back": "🔙 Wróć do menu",
     },
 }

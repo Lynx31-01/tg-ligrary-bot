@@ -13,7 +13,7 @@ from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
 
 from books import format_book, random_book
-from library import ADDRESS, LIBRARY_TZ, hours_text, is_open_now
+from library import ADDRESS, LIBRARY_TZ, MAP_URL, PHONE, WEBSITE, hours_text, is_open_now
 from quotes import QUOTES
 from storage import Storage
 from texts import TEXTS
@@ -49,6 +49,8 @@ def main_menu(lang: str, subscribed: bool) -> InlineKeyboardMarkup:
     builder.button(text=text(lang, "address"), callback_data="address")
     builder.button(text=text(lang, "hours"), callback_data="hours")
     builder.button(text=text(lang, "phone"), callback_data="phone")
+    builder.button(text=text(lang, "website"), callback_data="website")
+    builder.button(text=text(lang, "map"), callback_data="map")
     builder.button(text=text(lang, "status"), callback_data="status")
     builder.button(text=text(lang, "quote"), callback_data="quote")
     builder.button(text=text(lang, "books"), callback_data="books")
@@ -137,6 +139,25 @@ async def hours(callback: CallbackQuery):
 async def phone(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
     await callback.message.edit_text(PHONE, reply_markup=back_keyboard(lang))
+    await callback.answer()
+
+
+
+@dp.callback_query(F.data == "website")
+async def website(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    await callback.message.edit_text(
+        f"{text(lang, 'website_msg')}\n{WEBSITE}", reply_markup=back_keyboard(lang)
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "map")
+async def map_link(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    await callback.message.edit_text(
+        f"{text(lang, 'address')}: {ADDRESS[lang]}\n{MAP_URL}", reply_markup=back_keyboard(lang)
+    )
     await callback.answer()
 
 

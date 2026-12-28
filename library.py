@@ -21,6 +21,10 @@ ADDRESS = {
 
 PHONE = "8 0152 71-89-46"
 
+WEBSITE = "https://grodnolib.by/"
+
+MAP_URL = "https://yandex.by/maps/?text=%D1%83%D0%BB.%20%D0%9A%D0%B0%D1%80%D0%B1%D1%8B%D1%88%D0%B5%D0%B2%D0%B0%2017%2C%20%D0%93%D1%80%D0%BE%D0%B4%D0%BD%D0%BE"
+
 SCHEDULE = {
     0: ("10:00", "19:00"),
     1: ("10:00", "19:00"),
