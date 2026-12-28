@@ -98,6 +98,22 @@ async def lang_command(message: Message):
     lang = storage.get_language(message.chat.id)
     await message.answer(text(lang,"language"), reply_markup=language_keyboard())
 
+@dp.message(Command("feedbacks"))
+async def admin_feedbacks(message: Message):
+    admin_id = os.getenv("ADMIN_CHAT_ID")
+    if not admin_id or str(message.chat.id) != admin_id.strip():
+        await message.answer("Команда доступна только администратору.")
+        return
+    reviews = storage.list_reviews(limit=20)
+    if not reviews:
+        await message.answer("Пока отзывов нет.")
+        return
+    for review_id, chat_id, username, display_name, body, created_at, is_read in reviews:
+        identity = "@" + username if username else (display_name or str(chat_id))
+        status_label = "прочитан" if is_read else "новый"
+        await message.answer(f"Отзыв №{review_id} · {status_label}\nОт: {identity} (ID {chat_id})\nДата: {created_at}\n\n{body}")
+        if not is_read:
+            storage.mark_review_read(review_id)
 @dp.message(Command("cancel"))
 async def cancel_feedback(message: Message):
     lang = storage.get_language(message.chat.id)
@@ -248,6 +264,12 @@ async def feedback(callback: CallbackQuery):
         await safe_edit(callback.message,text(lang,"feedback_prompt"),back_keyboard(lang))
     await callback.answer()
 
+@dp.callback_query(F.data == "review")
+async def review_prompt(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    storage.set_feedback_pending(callback.message.chat.id, True, mode="review")
+    await safe_edit(callback.message, text(lang,"review_prompt"), back_keyboard(lang))
+    await callback.answer()
 @dp.message(F.text)
 async def receive_feedback(message: Message):
     chat_id = message.chat.id
@@ -260,6 +282,17 @@ async def receive_feedback(message: Message):
         await message.answer(text(lang,"feedback_unavailable"),reply_markup=url_keyboard([(text(lang,"faq_ask"),ASK_LIBRARIAN_URL)],lang))
         return
     sender = message.from_user
+    if storage.get_feedback_mode(chat_id) == "review":
+        review_id = storage.add_review(chat_id, sender.username if sender else None, sender.full_name if sender else None, message.text)
+        storage.set_feedback_pending(chat_id, False)
+        await message.answer(text(lang,"review_saved"))
+        if admin_id:
+            identity = "@" + sender.username if sender and sender.username else (sender.full_name if sender else str(chat_id))
+            try:
+                await bot.send_message(int(admin_id), f"Новый отзыв №{review_id}\nОт: {identity}\nID: {chat_id}\n\n{message.text}\n\nИстория: /feedbacks")
+            except (ValueError, TelegramForbiddenError, TelegramBadRequest):
+                LOG.exception("Review %s was saved but admin notification failed", review_id)
+        return
     identity = f"@{sender.username}" if sender and sender.username else f"user_id={sender.id if sender else chat_id}"
     try:
         await bot.send_message(int(admin_id),f"Новое обращение библиотеке\nОт: {identity}\nChat ID: {chat_id}\n\n{message.text}")
