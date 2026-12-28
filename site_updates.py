@@ -2,6 +2,7 @@
 import asyncio
 from html.parser import HTMLParser
 from urllib.request import Request, urlopen
+from urllib.parse import urljoin, urlparse
 
 from content import EVENTS_URL, NEWS_URL, WEBSITE
 
@@ -58,8 +59,12 @@ def _fetch(url):
     parser.feed(html)
     seen, result = set(), []
     for title, link in parser.items:
-        absolute = link if link.startswith("http") else WEBSITE.rstrip("/") + "/" + link.lstrip("/")
-        if absolute not in seen and absolute.startswith("https://"):
+        absolute = urljoin(WEBSITE, link)
+        parsed = urlparse(absolute)
+        trusted_host = parsed.hostname == "grodnolib.by" or (
+            parsed.hostname and parsed.hostname.endswith(".grodnolib.by")
+        )
+        if absolute not in seen and parsed.scheme == "https" and trusted_host:
             seen.add(absolute)
             result.append({"title": title, "url": absolute})
     return result[:8]
