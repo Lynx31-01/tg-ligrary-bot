@@ -1,7 +1,6 @@
 """Lightweight reader for public news/event headings on grodnolib.by."""
 import asyncio
 from html.parser import HTMLParser
-from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from content import EVENTS_URL, NEWS_URL, WEBSITE
@@ -11,9 +10,13 @@ _cache = {}
 
 
 class _HeadingLinks(HTMLParser):
+    """Pair article headings with their own links, including event cards."""
+
     def __init__(self):
         super().__init__()
         self.heading_depth = 0
+        self.heading_text = ""
+        self.pending_heading = ""
         self.anchor = None
         self.items = []
 
@@ -21,21 +24,28 @@ class _HeadingLinks(HTMLParser):
         attrs = dict(attrs)
         if tag in ("h2", "h3", "h4"):
             self.heading_depth += 1
-        if tag == "a" and self.heading_depth and attrs.get("href"):
-            self.anchor = {"title": "", "url": attrs["href"]}
+            self.heading_text = ""
+        if tag == "a" and (self.heading_depth or attrs.get("href")) and attrs.get("href"):
+            self.anchor = {"title": "", "url": attrs["href"], "inside_heading": bool(self.heading_depth)}
 
     def handle_data(self, data):
         if self.anchor is not None:
             self.anchor["title"] += data
+        elif self.heading_depth:
+            self.heading_text += data
 
     def handle_endtag(self, tag):
         if tag == "a" and self.anchor is not None:
             title = " ".join(self.anchor["title"].split())
+            if not title and not self.anchor["inside_heading"]:
+                title = self.pending_heading
             if title and len(title) > 5:
                 self.items.append((title, self.anchor["url"]))
             self.anchor = None
+            self.pending_heading = ""
         if tag in ("h2", "h3", "h4") and self.heading_depth:
             self.heading_depth -= 1
+            self.pending_heading = " ".join(self.heading_text.split())
 
 
 def _fetch(url):
@@ -61,7 +71,7 @@ async def get_updates(kind):
         return cached[1]
     try:
         items = await asyncio.to_thread(_fetch, url)
-    except (OSError, URLError, TimeoutError, ValueError):
+    except (OSError, TimeoutError, ValueError):
         items = []
     _cache[kind] = (now, items)
     return items
