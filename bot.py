@@ -7,13 +7,13 @@ from datetime import datetime
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramForbiddenError, TelegramBadRequest
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
 
-from books import format_book, random_book
+from books import BOOKS, GENRES, books_by_genre, format_book, genre_label, random_book
 from content import ASK_LIBRARIAN_URL, CATALOG_URL, DATABASES_URL, EVENTS_URL, LOCAL_HISTORY_URL, MAP_URL, NEWS_URL, ONLINE_LITERATURE_URL, RESOURCE_URLS, RULES_URL, VIRTUAL_READING_URL, WEBSITE
 from feature_texts import FEATURE_TEXTS
 from library import ADDRESS, DAYS, DEPARTMENTS, LIBRARY_TZ, PHONE, department_hours_text, is_open_now
@@ -77,7 +77,13 @@ async def start(message: Message):
     chat_id = message.chat.id
     storage.set_feedback_pending(chat_id, False)
     lang = storage.get_language(chat_id)
-    await message.answer(f"{text(lang,'greeting')}\n\n{text(lang,'choose')}", reply_markup=main_menu(lang, storage.is_subscribed(chat_id)))
+    caption = f"{text(lang,'greeting')}\n\n{text(lang,'choose')}"
+    markup = main_menu(lang, storage.is_subscribed(chat_id))
+    start_image = os.getenv("START_IMAGE_PATH", "").strip()
+    if start_image and os.path.isfile(start_image):
+        await message.answer_photo(FSInputFile(start_image), caption=caption, reply_markup=markup)
+    else:
+        await message.answer(caption, reply_markup=markup)
 
 @dp.message(Command("quote"))
 async def quote_command(message: Message):
@@ -171,10 +177,73 @@ async def quote(callback: CallbackQuery):
     await safe_edit(callback.message, random_quote(lang), back_keyboard(lang))
     await callback.answer()
 
+def genres_keyboard(lang):
+    builder = InlineKeyboardBuilder()
+    for genre in GENRES:
+        builder.button(text=genre_label(genre, lang), callback_data=f"bookgenre:{genre}")
+    builder.button(text=text(lang, "book_random"), callback_data="bookrandom")
+    builder.button(text=text(lang, "back"), callback_data="menu")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def genre_books_keyboard(genre, lang):
+    builder = InlineKeyboardBuilder()
+    for index, book in enumerate(BOOKS):
+        if book.get("genre") == genre:
+            builder.button(text=f"{book['title']} — {book['author']}", callback_data=f"bookitem:{index}")
+    builder.button(text=text(lang, "book_back_genres"), callback_data="books")
+    builder.button(text=text(lang, "back"), callback_data="menu")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def book_detail_keyboard(book, lang):
+    builder = InlineKeyboardBuilder()
+    builder.button(text=text(lang, "book_back_genres"), callback_data=f"bookgenre:{book['genre']}")
+    builder.button(text=text(lang, "book_random"), callback_data="bookrandom")
+    builder.button(text=text(lang, "back"), callback_data="menu")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
 @dp.callback_query(F.data == "books")
-async def book_of_day(callback: CallbackQuery):
+async def book_catalog(callback: CallbackQuery):
     lang = storage.get_language(callback.message.chat.id)
-    await safe_edit(callback.message, format_book(random_book(),lang), back_keyboard(lang))
+    await safe_edit(callback.message, text(lang, "books_intro"), genres_keyboard(lang))
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("bookgenre:"))
+async def book_genre(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    genre = callback.data.split(":", 1)[1]
+    selected = books_by_genre(genre)
+    if not selected:
+        await callback.answer()
+        return
+    await safe_edit(callback.message, genre_label(genre, lang), genre_books_keyboard(genre, lang))
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("bookitem:"))
+async def book_item(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    try:
+        index = int(callback.data.split(":", 1)[1])
+        book = BOOKS[index]
+    except (ValueError, IndexError):
+        await callback.answer()
+        return
+    await safe_edit(callback.message, format_book(book, lang), book_detail_keyboard(book, lang))
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "bookrandom")
+async def random_book_callback(callback: CallbackQuery):
+    lang = storage.get_language(callback.message.chat.id)
+    book = random_book()
+    await safe_edit(callback.message, format_book(book, lang), book_detail_keyboard(book, lang))
     await callback.answer()
 
 @dp.callback_query(F.data == "catalog")
