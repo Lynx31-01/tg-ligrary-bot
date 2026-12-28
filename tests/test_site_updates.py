@@ -1,6 +1,7 @@
 import unittest
 
-from site_updates import _HeadingLinks
+from content import EVENTS_URL, NEWS_URL
+from site_updates import _HeadingLinks, _encode_url_path
 
 
 class SiteUpdateParserTests(unittest.TestCase):
@@ -24,6 +25,14 @@ class SiteUpdateParserTests(unittest.TestCase):
         parser = _HeadingLinks()
         parser.feed('<div class="event-card"><a href="/events/lecture/">Лекция о современной науке</a></div>')
         self.assertEqual(parser.items, [('Лекция о современной науке', '/events/lecture/')])
+
+    def test_cyrillic_section_urls_are_ascii_safe(self):
+        for url in (NEWS_URL, EVENTS_URL):
+            encoded = _encode_url_path(url)
+            encoded.encode("ascii")
+            self.assertIn("%", encoded)
+            self.assertNotIn("навіны", encoded)
+            self.assertNotIn("анонсы", encoded)
 
 
 if __name__ == "__main__":
