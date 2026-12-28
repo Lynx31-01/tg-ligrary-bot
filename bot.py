@@ -3,7 +3,6 @@ import logging
 import os
 import random
 from datetime import datetime
-from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramForbiddenError, TelegramBadRequest
@@ -191,7 +190,7 @@ async def updates_list(callback: CallbackQuery):
     if items:
         lines = [title,""]
         for item in items[:7]:
-            lines.append(f"• <a href=\"{item['url']}\">{_html(item['title'])}</a>")
+            lines.append(f"• <a href=\"{_html(item['url'])}\">{_html(item['title'])}</a>")
         body = "\n".join(lines)
     else:
         body = f"{title}\n\n{text(lang,'updates_empty')}"
