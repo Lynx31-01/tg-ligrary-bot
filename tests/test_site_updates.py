@@ -20,6 +20,11 @@ class SiteUpdateParserTests(unittest.TestCase):
         parser.feed('<h3><a href="/news/story/">Заголовок новости</a></h3>')
         self.assertEqual(parser.items, [('Заголовок новости', '/news/story/')])
 
+    def test_reads_linked_event_card_without_heading(self):
+        parser = _HeadingLinks()
+        parser.feed('<div class="event-card"><a href="/events/lecture/">Лекция о современной науке</a></div>')
+        self.assertEqual(parser.items, [('Лекция о современной науке', '/events/lecture/')])
+
 
 if __name__ == "__main__":
     unittest.main()
